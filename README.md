@@ -30,15 +30,15 @@ modes/
             └── SKILL.md
 ```
 
-`AGENTS.md`, `default-models`, `.mcp.json`, and `skills/` are optional. `AGENTS.md` is appended to OMP's existing prompt. `default-models` contains one model selector, such as `anthropic/claude-sonnet-4-6` or `@slow`; if omitted, entering the mode keeps the currently selected model. Skills use OMP's `skills/<name>/SKILL.md` layout.
+`AGENTS.md`, `default-models`, `.mcp.json`, and `skills/` are optional. Role instructions replace the global `AGENTS.md` while preserving project instructions. A missing role file means no global instructions until you switch back to `default`. `default-models` contains one model selector, such as `anthropic/claude-sonnet-4-6` or `@slow`; if omitted, entering the mode keeps the currently selected model. Skills use OMP's `skills/<name>/SKILL.md` layout.
 
 ## Commands
 
 ```text
 /mode                 Show the current mode and available modes
 /mode list            List modes
-/mode reviewer        Switch modes
-/mode default         Restore the session's default model and OMP resources
+/mode switch reviewer Switch modes with name completion
+/mode switch default  Restore the session's default model and OMP resources
 /mode create reviewer Create a mode interactively
 /mode help            Show the usage guide
 ```
@@ -55,8 +55,12 @@ omp_mode switch reviewer
 Start a single run in a mode without changing the saved selection:
 
 ```sh
-OMP_MODE=reviewer omp
+omp --agentmode reviewer
 ```
+
+`--agentmode` overrides `modes/.current` for one run. The HUD shows the active mode. Named modes inherit project skills (including `.omp/skills/`) and add their own skills without automatically loading global skills. Use `/mode switch default` to restore normal discovery.
+
+With OMP installed, `npm run test:host` checks the first provider payload in a temporary profile without a live model.
 
 ## Ask OMP to create a role
 

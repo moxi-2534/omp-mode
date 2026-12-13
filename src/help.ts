@@ -6,23 +6,26 @@ A mode adds role instructions, one default model, skills, and project MCP server
 
 - /mode — show the current mode and available modes
 - /mode list — list modes
-- /mode <name> — switch modes; use /mode default to return to the session baseline
+- /mode switch <name> — switch modes with name completion; the HUD shows the active role
+- /mode switch default — restore the session baseline
 - /mode create <name> — interactively create a mode
 - /mode help — show this guide
 - omp_mode --help — show the schema-derived Bash tool command help
-- OMP_MODE=<name> omp — start this run in a mode without changing the saved selection
+- omp --agentmode <name> — start this run in a mode without changing the saved selection
 
 The model-callable omp_mode tool supports list, current, switch, create and help actions. OMP mounts it as a Bash command when tools.commands is enabled and Bash is active.
 
 ## Role files
 
 ~/.omp/agent/modes/<name>/
-  AGENTS.md                 Role instructions appended to OMP's existing prompt
+  AGENTS.md                 Replaces global AGENTS.md; project instructions stay active
   default-models            One OMP model selector, such as provider/model or @slow
   .mcp.json                 Standard JSON with an mcpServers object
   skills/<skill>/SKILL.md   OMP skill files
 
 All files except AGENTS.md are optional. Skill directories use OMP's standard one-level skills layout. A missing default-models file keeps the current model when entering the mode.
+
+Named modes keep project skills and add their own skills/ directory. Global skills return when you switch to default.
 
 ## Ask OMP to create a mode
 

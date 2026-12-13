@@ -1,5 +1,7 @@
 import type { AgentToolResult, ExtensionAPI, ExtensionCommandContext, ExtensionContext, Settings } from "@oh-my-pi/pi-coding-agent";
-import { getAgentDir } from "@oh-my-pi/pi-coding-agent";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+import { getActiveSkills, getAgentDir, loadSkills } from "@oh-my-pi/pi-coding-agent";
 import { clearCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import { findScopedSettings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
@@ -97,29 +99,63 @@ function refreshProjectMcp(pi: ExtensionAPI, requiredServers: readonly string[])
 
 export default function ompModeExtension(pi: ExtensionAPI): void {
   const agentDir = getAgentDir();
+  pi.registerFlag("agentmode", { type: "string", description: "Start this session in an OMP role mode" });
   let currentCwd = process.cwd();
   let activeContext: ExtensionContext | undefined;
-  let baselineSkillDirectories: string[] = [];
-  const skillDirectorySetting = lookup("skills.customDirectories");
-  if (!skillDirectorySetting) throw new Error("OMP setting skills.customDirectories is unavailable.");
-  const skillsSetting = skillDirectorySetting;
+  const skillSettings = ["skills.enablePiUser", "skills.enableAgentsUser", "skills.customDirectories", "skills.ignoredSkills"].map((id) => {
+    const setting = lookup(id);
+    if (!setting) throw new Error(`OMP setting ${id} is unavailable.`);
+    return setting;
+  });
+  const baseline = new Map<string, unknown>();
+  let ignoredSkills: string[] = [];
   const activation = new ModeActivation({
     agentDir,
     get cwd() { return currentCwd; },
     currentModel: () => activeContext?.models.current(),
     resolveModel: (selector) => activeContext?.models.resolve(selector),
     setModel: (model) => pi.setModel(model),
-    async setSkillsDirectory(directory) {
+    async setModeSkills(mode) {
       const settings = currentSettings();
-      if (directory) skillsSetting.override(settings, [...new Set([...baselineSkillDirectories, directory])]);
-      else skillsSetting.clearOverride(settings);
+      const overrides = new Map<string, unknown>();
+      if (mode) {
+        const project = settings.getProjectSettings().skills as { customDirectories?: string[] } | undefined;
+        const customDirectories = [...(project?.customDirectories ?? [])];
+        if (mode.skillsDirectory) customDirectories.push(mode.skillsDirectory);
+        overrides.set("skills.customDirectories", customDirectories);
+        overrides.set("skills.enablePiUser", false);
+        overrides.set("skills.enableAgentsUser", false);
+        // Managed and plugin skills bypass OMP's two user-source switches.
+        const { skills } = await loadSkills({ cwd: currentCwd, customDirectories, enablePiUser: false, enableAgentsUser: false });
+        const globalNames = skills.filter(skill => skill.source !== "custom:user" && skill._source?.level === "user")
+          .map(skill => skill.name.replace(/[\\*?{}[\]!]/g, "\\$&"));
+        overrides.set("skills.ignoredSkills", [...ignoredSkills, ...globalNames]);
+      }
+      const previous = getActiveSkills();
+      let changed = false;
+      for (const setting of skillSettings) {
+        const before = setting.get(settings);
+        const value = overrides.get(setting.id) ?? baseline.get(setting.id);
+        if (value === undefined) setting.clearOverride(settings);
+        else setting.override(settings, value);
+        if (!isDeepStrictEqual(before, setting.get(settings))) changed = true;
+      }
+      // OMP schedules rediscovery asynchronously. Do not let the first turn freeze the old skill list.
+      if (!changed) return;
+      const deadline = Date.now() + 5000;
+      while (getActiveSkills() === previous) {
+        if (Date.now() >= deadline) throw new Error("Timed out waiting for OMP to refresh skills.");
+        await delay(10);
+      }
     },
     validateMcp: validateModeMcp,
     refreshMcp: (requiredServers) => refreshProjectMcp(pi, requiredServers),
     emitModeReady(getters) {
+      activeContext?.ui.setStatus("omp-mode", `Mode: ${getters.getCurrentMode()}`);
       pi.events.emit("mode_ready", getters);
     },
     emitModeChanged(mode, previous, getters) {
+      activeContext?.ui.setStatus("omp-mode", `Mode: ${mode}`);
       pi.events.emit("mode_changed", { mode, previousMode: previous, ...getters });
     },
   });
@@ -128,13 +164,15 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
     if (ctx.agent.kind !== "main") return;
     activeContext = ctx;
     currentCwd = ctx.cwd;
-    const configuredDirectories = skillsSetting.get(currentSettings());
-    if (!Array.isArray(configuredDirectories) || !configuredDirectories.every((item) => typeof item === "string")) {
-      throw new Error("OMP skills.customDirectories is not a string array.");
+    const settings = currentSettings();
+    baseline.clear();
+    for (const setting of skillSettings) {
+      if (setting.id === "skills.ignoredSkills") ignoredSkills = setting.get(settings) as string[];
+      if (settings.hasRuntimeOverride(setting)) baseline.set(setting.id, setting.get(settings));
     }
-    baselineSkillDirectories = configuredDirectories;
     try {
-      await activation.start();
+      const requested = pi.getFlag("agentmode");
+      await activation.start(typeof requested === "string" ? requested : undefined);
     } catch (error) {
       ctx.ui.notify(`Mode startup failed: ${messageOf(error)}. Using default for this session.`, "warning");
     }
@@ -160,7 +198,7 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
       confirm: (title, message) => ctx.ui.confirm(title, `Existing modes are never overwritten.\n\n${message}`),
     });
     return created
-      ? `Created mode "${name}" with ${created.length} file(s). Switch with /mode ${name}.`
+      ? `Created mode "${name}" with ${created.length} file(s). Switch with /mode switch ${name}.`
       : `Mode "${name}" was not created; no files were written.`;
   }
 
@@ -197,15 +235,17 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
     if (ctx.agent.kind !== "main" || activation.current === "default") return;
     activeContext = ctx;
     currentCwd = ctx.cwd;
-    const systemPrompt = activation.appendPrompt(event.systemPrompt);
+    const systemPrompt = activation.applyPrompt(event.systemPrompt);
     return systemPrompt === event.systemPrompt ? undefined : { systemPrompt };
   });
 
   pi.registerCommand("mode", {
     description: "List, create, switch, or get help for OMP modes",
     getArgumentCompletions: (prefix) => {
-      const values = ["list", "create", "help", "default", ...listModes(agentDir)];
-      return values.filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value }));
+      const command = prefix.match(/^switch\s+/)?.[0] ?? "";
+      const values = command ? ["default", ...listModes(agentDir)] : ["list", "create", "help", "switch"];
+      return values.filter((name) => name.startsWith(prefix.slice(command.length)))
+        .map((name) => ({ value: command + name, label: name }));
     },
     handler: async (args, ctx) => {
       try {
@@ -226,9 +266,12 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
           await createFromCommand(rest[0] ?? "", ctx);
           return;
         }
-        if (rest.length > 0) throw new Error("Usage: /mode [list|create <name>|help|<name>]");
-        await activation.switchTo(action);
-        ctx.ui.notify(`Switched to mode "${action}".`, "info");
+        const [name] = rest;
+        if (action !== "switch" || !name || rest.length !== 1) {
+          throw new Error("Usage: /mode [list|create <name>|help|switch <name>]");
+        }
+        await activation.switchTo(name);
+        ctx.ui.notify(`Switched to mode "${name}".`, "info");
       } catch (error) {
         ctx.ui.notify(messageOf(error), "error");
       }

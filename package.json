@@ -30,6 +30,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test:host": "node --import tsx --test test/omp-host.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
     "check": "npm run lint && npm run typecheck && npm run test"
   },

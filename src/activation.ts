@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Model } from "@oh-my-pi/pi-ai";
 import { applyProjectMcpChange, managedServerName } from "./project-mcp.js";
 import { DEFAULT_MODE, readCurrentMode, readMode, writeCurrentMode, type ModeDefinition } from "./modes.js";
@@ -8,7 +9,7 @@ export interface ModeActivationHost {
   currentModel(): Model | undefined;
   resolveModel(selector: string): Model | undefined;
   setModel(model: Model): Promise<boolean>;
-  setSkillsDirectory(directory: string | undefined): Promise<void>;
+  setModeSkills(mode: ModeDefinition | undefined): Promise<void>;
   validateMcp(mode: string, servers: Record<string, Record<string, unknown>>): void;
   refreshMcp(requiredServers: readonly string[]): Promise<void>;
   emitModeReady(getters: ModeGetters): void;
@@ -33,10 +34,9 @@ export class ModeActivation {
     return this.#current;
   }
 
-  async start(): Promise<void> {
+  async start(agentMode?: string): Promise<void> {
     this.#baselineModel = this.host.currentModel();
-    const requested = process.env.OMP_MODE?.trim();
-    const target = requested || readCurrentMode(this.host.agentDir);
+    const target = agentMode?.trim() || readCurrentMode(this.host.agentDir);
     this.#initialized = true;
     try {
       await this.#switch(target, false);
@@ -53,10 +53,23 @@ export class ModeActivation {
     await this.#switch(name, true);
   }
 
-  appendPrompt(systemPrompt: string[]): string[] {
+  applyPrompt(systemPrompt: string[]): string[] {
     if (this.#current === DEFAULT_MODE) return systemPrompt;
     const mode = readMode(this.host.agentDir, this.#current);
-    return mode?.instructions ? [...systemPrompt, `# Mode: ${mode.name}\n\n${mode.instructions}`] : systemPrompt;
+    const globalFile = path.join(this.host.agentDir, "AGENTS.md");
+    const roleFile = path.join(this.host.agentDir, "modes", this.#current, "AGENTS.md");
+    const replacement = mode?.instructions ? `<file path="${roleFile}">\n${mode.instructions}\n</file>` : "";
+    let replaced = false;
+    const result = systemPrompt.map(block => block.replace(
+      /^<file path="([^"\n]+)">\r?\n[\s\S]*?^<\/file>$/gm,
+      (file, source: string) => {
+        if (path.relative(globalFile, source) !== "") return file;
+        replaced = true;
+        return replacement;
+      },
+    ));
+    if (!replaced && replacement) result.push(replacement);
+    return result;
   }
 
   #getters(): ModeGetters {
@@ -69,13 +82,11 @@ export class ModeActivation {
   }
 
   async #switch(name: string, persist: boolean): Promise<void> {
-    if (name !== DEFAULT_MODE && !readMode(this.host.agentDir, name)) {
+    const target = name === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, name);
+    if (name !== DEFAULT_MODE && !target) {
       throw new Error(`Mode "${name}" does not exist. Create it with /mode create <name>.`);
     }
     if (name === this.#current) return;
-
-    const target = name === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, name);
-    if (name !== DEFAULT_MODE && !target) throw new Error(`Mode "${name}" does not exist.`);
     const previousName = this.#current;
     const previous = previousName === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, previousName);
     const previousModel = this.host.currentModel();
@@ -96,11 +107,8 @@ export class ModeActivation {
         if (!await this.host.setModel(nextModel)) throw new Error(`OMP could not select model "${nextModel.provider}/${nextModel.id}".`);
         modelChanged = true;
       }
-      const nextSkills = target?.skillsDirectory;
-      if (nextSkills !== previous?.skillsDirectory) {
-        await this.host.setSkillsDirectory(nextSkills);
-        skillChanged = true;
-      }
+      skillChanged = true;
+      await this.host.setModeSkills(target);
 
       const mcpChange = applyProjectMcpChange({
         agentDir: this.host.agentDir,
@@ -127,7 +135,7 @@ export class ModeActivation {
       }
       if (skillChanged) {
         try {
-          await this.host.setSkillsDirectory(previous?.skillsDirectory);
+          await this.host.setModeSkills(previous);
         } catch (rollbackError) {
           rollbackErrors.push(rollbackError);
         }

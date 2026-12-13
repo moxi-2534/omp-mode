@@ -38,7 +38,7 @@ modes/
 
 `AGENTS.md`、`default-models`、`.mcp.json` 和 `skills/` 都是可选项：
 
-- `AGENTS.md` 会追加到 OMP 原有系统提示词中。
+- 角色的 `AGENTS.md` 替换全局 `AGENTS.md`，保留仓库指令。角色缺少该文件时不加载全局指令；切回 `default` 恢复。
 - `default-models` 写一个 OMP 模型选择器，例如 `anthropic/claude-sonnet-4-6` 或 `@slow`。省略时，进入模式会沿用当前模型。
 - 技能采用 OMP 的 `skills/<name>/SKILL.md` 目录结构。
 - 模式选择会保存在 `modes/.current` 中。
@@ -48,8 +48,8 @@ modes/
 ```text
 /mode                 显示当前模式和可用模式
 /mode list            列出模式
-/mode reviewer        切换模式
-/mode default         恢复会话默认模型和 OMP 资源
+/mode switch reviewer 切换模式，支持角色名补全
+/mode switch default  恢复会话默认模型和 OMP 资源
 /mode create reviewer 交互式创建模式
 /mode help            显示使用说明
 ```
@@ -66,8 +66,12 @@ omp_mode switch reviewer
 只让这一次启动进入某个模式，且不改变已保存的选择：
 
 ```sh
-OMP_MODE=reviewer omp
+omp --agentmode reviewer
 ```
+
+`--agentmode` 仅在本次启动时覆盖 `modes/.current`。HUD 显示当前角色。自定义角色继承仓库技能（包括 `.omp/skills/`），叠加角色自身的技能，不自动加载全局技能。用 `/mode switch default` 恢复常规发现。
+
+安装 OMP 后可运行 `npm run test:host`，在临时配置下检查首次模型请求内容，无需连接真实模型。
 
 ## 让 OMP 创建角色
 

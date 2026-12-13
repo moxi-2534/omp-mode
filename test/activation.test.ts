@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import type { Model } from "@oh-my-pi/pi-ai";
 import { ModeActivation } from "../src/activation.js";
-import { createMode } from "../src/modes.js";
+import { createMode, type ModeDefinition } from "../src/modes.js";
 
 function fixture(): { root: string; agentDir: string; cwd: string } {
   const root = mkdtempSync(path.join(tmpdir(), "omp-mode-activation-test-"));
@@ -18,7 +18,7 @@ function fakeHost(agentDir: string, cwd: string, options: { failFirstMcp?: boole
   const baseline = { provider: "mock", id: "baseline" } as Model;
   const reviewer = { provider: "mock", id: "reviewer" } as Model;
   let model = baseline;
-  let skillsDirectory: string | undefined;
+  let skillMode: ModeDefinition | undefined;
   let refreshCalls = 0;
   const events: Array<{ type: string; mode?: string; previous?: string }> = [];
   const host = {
@@ -27,7 +27,7 @@ function fakeHost(agentDir: string, cwd: string, options: { failFirstMcp?: boole
     currentModel: () => model,
     resolveModel: (selector: string) => selector === "mock/reviewer" ? reviewer : undefined,
     async setModel(next: Model) { model = next; return true; },
-    async setSkillsDirectory(directory: string | undefined) { skillsDirectory = directory; },
+    async setModeSkills(mode: ModeDefinition | undefined) { skillMode = mode; },
     validateMcp() {},
     async refreshMcp(_required: readonly string[]) {
       refreshCalls++;
@@ -36,7 +36,7 @@ function fakeHost(agentDir: string, cwd: string, options: { failFirstMcp?: boole
     emitModeReady() { events.push({ type: "ready" }); },
     emitModeChanged(mode: string, previous: string) { events.push({ type: "changed", mode, previous }); },
   };
-  return { host, baseline, reviewer, get model() { return model; }, get skillsDirectory() { return skillsDirectory; }, refreshCalls: () => refreshCalls, events };
+  return { host, baseline, reviewer, get model() { return model; }, get skillMode() { return skillMode; }, refreshCalls: () => refreshCalls, events };
 }
 
 test("default startup is virtual and prompt composition preserves OMP blocks", async () => {
@@ -46,29 +46,31 @@ test("default startup is virtual and prompt composition preserves OMP blocks", a
   await activation.start();
   const original = ["OMP tool policy", "project instructions"];
   assert.equal(activation.current, "default");
-  assert.deepEqual(activation.appendPrompt(original), original);
+  assert.deepEqual(activation.applyPrompt(original), original);
   assert.equal(existsSync(agentDir), false);
   assert.equal(state.events[0]?.type, "ready");
   rmSync(root, { recursive: true, force: true });
 });
 
-test("OMP_MODE starts the session in that mode without persisting it", async () => {
+test("--agentmode selects a role without skills over the saved mode", async (t) => {
   const { root, agentDir, cwd } = fixture();
-  createMode(agentDir, "reviewer", { instructions: "Review changes for correctness.", model: "mock/reviewer" });
-  const saved = process.env.OMP_MODE;
-  process.env.OMP_MODE = "reviewer";
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  createMode(agentDir, "no-value", { instructions: "Only answer in examples." });
+  createMode(agentDir, "reviewer", { instructions: "Review changes." });
   const state = fakeHost(agentDir, cwd);
   const activation = new ModeActivation(state.host);
-  try {
-    await activation.start();
-  } finally {
-    if (saved === undefined) delete process.env.OMP_MODE;
-    else process.env.OMP_MODE = saved;
-  }
-  assert.equal(activation.current, "reviewer");
-  assert.equal(state.model.id, "reviewer");
-  assert.equal(existsSync(path.join(agentDir, "modes", ".current")), false);
-  rmSync(root, { recursive: true, force: true });
+  await activation.start("default");
+  await activation.switchTo("reviewer");
+  const run = new ModeActivation(state.host);
+  await run.start("no-value");
+  assert.equal(state.skillMode?.name, "no-value");
+  assert.equal(state.skillMode.skillsDirectory, undefined);
+  const original = ["base", `<file path="${path.join(agentDir, "AGENTS.md")}">\nGlobal rules\n</file>`];
+  assert.deepEqual(run.applyPrompt(original), ["base", `<file path="${path.join(agentDir, "modes", "no-value", "AGENTS.md")}">\nOnly answer in examples.\n</file>`]);
+  assert.equal(readFileSync(path.join(agentDir, "modes", ".current"), "utf8").trim(), "reviewer");
+  await run.switchTo("default");
+  assert.equal(state.skillMode, undefined);
+  assert.deepEqual(run.applyPrompt(original), original);
 });
 
 test("switch applies mode model, skills, prompt, and MCP; default restores session baseline", async () => {
@@ -86,15 +88,15 @@ test("switch applies mode model, skills, prompt, and MCP; default restores sessi
 
   assert.equal(activation.current, "reviewer");
   assert.equal(state.model, state.reviewer);
-  assert.equal(state.skillsDirectory, path.join(agentDir, "modes", "reviewer", "skills"));
-  assert.match(activation.appendPrompt(["native prompt"])[1] ?? "", /Review changes for correctness/);
+  assert.equal(state.skillMode?.skillsDirectory, path.join(agentDir, "modes", "reviewer", "skills"));
+  assert.match(activation.applyPrompt(["native prompt"])[1] ?? "", /Review changes for correctness/);
   assert.match(readFileSync(path.join(cwd, ".mcp.json"), "utf8"), /omp-mode\.reviewer\.github/);
   assert.deepEqual(state.events.at(-1), { type: "changed", mode: "reviewer", previous: "default" });
 
   await activation.switchTo("default");
   assert.equal(activation.current, "default");
   assert.equal(state.model, state.baseline);
-  assert.equal(state.skillsDirectory, undefined);
+  assert.equal(state.skillMode, undefined);
   assert.equal(existsSync(path.join(cwd, ".mcp.json")), false);
   assert.deepEqual(state.events.at(-1), { type: "changed", mode: "default", previous: "reviewer" });
   rmSync(root, { recursive: true, force: true });
@@ -128,7 +130,7 @@ test("MCP refresh failure rolls back model, skills, project config, and mode sta
   await assert.rejects(activation.switchTo("reviewer"), /simulated MCP reload failure/);
   assert.equal(activation.current, "default");
   assert.equal(state.model, state.baseline);
-  assert.equal(state.skillsDirectory, undefined);
+  assert.equal(state.skillMode, undefined);
   assert.equal(existsSync(path.join(cwd, ".mcp.json")), false);
   assert.equal(existsSync(path.join(agentDir, "modes", ".current")), false);
   assert.equal(state.refreshCalls(), 2);
