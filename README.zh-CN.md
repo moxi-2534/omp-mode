@@ -26,7 +26,7 @@ omp
 
    > 审查当前改动，按严重程度列出缺陷。每项给出文件、行号和能触发问题的例子。不要修改文件。
 
-2. 模型留空即可沿用当前模型，也可以填 `@slow` 等模型选择器。检查并确认要创建的文件。
+2. 模型留空表示继承，也可以填 `@slow` 等模型选择器。检查并确认要创建的文件。
 3. 输入 `/mode switch rev`，按 **Tab** 补全，再按 **Enter**。底部状态栏会显示 `Mode: reviewer`。
 
 **以后也用这个角色**：`/mode switch reviewer` 会把选择保存到 `modes/.current`。**只用这一次**：从终端指定启动角色，不改保存的选择：
@@ -44,6 +44,8 @@ omp --agentmode reviewer
 ![确认创建两个角色后，用 /mode switch 从带有 diff-check 技能的 reviewer 切到带有 release-notes 技能的 writer，最后切回 default](assets/walkthrough.zh-CN.gif)
 ## 角色文件
 
+可手动创建 `~/.omp/agent/modes/.all/`，供所有自定义角色共享。它不能单独选择，`default` 不加载它。共享指令和技能追加在角色之后，MCP 服务按名称合并（同名时角色优先），仅当角色没指定模型时才使用共享模型。
+
 角色默认放在 `~/.omp/agent/modes/`。使用配置档或设置了 `PI_CODING_AGENT_DIR` 时，以当前 agent 目录为准。
 
 ```text
@@ -57,7 +59,7 @@ reviewer/
 | 文件 | 切到自定义角色 | 切回 `default` |
 | --- | --- | --- |
 | `AGENTS.md` | 替换全局指令。缺少该文件时也不加载全局指令。 | 恢复全局指令。 |
-| `default-models` | 指定一个模型，如 `provider/model` 或 `@slow`。省略则沿用当前模型。 | 恢复会话开始时的模型。 |
+| `default-models` | 优先级：`--model`（含 Multica）> 角色 > `.all` > OMP 当前模型。 | 恢复会话开始时的模型。 |
 | `skills/` | 加载仓库技能和角色技能，排除全局技能。 | 恢复常规技能发现。 |
 | `.mcp.json` | 把角色的 MCP 服务合并到项目配置。 | 只移除由扩展管理且未经外部修改的条目。 |
 

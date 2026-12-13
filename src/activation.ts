@@ -6,6 +6,7 @@ import { DEFAULT_MODE, readCurrentMode, readMode, writeCurrentMode, type ModeDef
 export interface ModeActivationHost {
   agentDir: string;
   cwd: string;
+  explicitModel?: boolean;
   currentModel(): Model | undefined;
   resolveModel(selector: string): Model | undefined;
   setModel(model: Model): Promise<boolean>;
@@ -90,12 +91,13 @@ export class ModeActivation {
     const previousName = this.#current;
     const previous = previousName === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, previousName);
     const previousModel = this.host.currentModel();
+    const selector = this.host.explicitModel ? undefined : target?.model;
     const nextModel = name === DEFAULT_MODE
-      ? (previousName === DEFAULT_MODE ? undefined : this.#baselineModel)
-      : target?.model ? this.host.resolveModel(target.model) : undefined;
+      ? this.#baselineModel
+      : selector ? this.host.resolveModel(selector) : undefined;
 
-    if (name !== DEFAULT_MODE && target?.model && !nextModel) {
-      throw new Error(`Model selector "${target.model}" in mode "${name}" is unavailable.`);
+    if (selector && !nextModel) {
+      throw new Error(`Model selector "${selector}" in mode "${name}" is unavailable.`);
     }
     this.host.validateMcp(name, target?.mcpServers ?? {});
 

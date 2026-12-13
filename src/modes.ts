@@ -12,6 +12,7 @@ export interface ModeDefinition {
   model: string | undefined;
   mcpServers: Record<string, Record<string, unknown>>;
   skillsDirectory: string | undefined;
+  sharedSkillsDirectory?: string;
 }
 
 export interface ModeSkillFile {
@@ -35,6 +36,7 @@ export function modeDirectory(agentDir: string, name: string): string {
 }
 
 export function validateModeName(name: string): string | undefined {
+  if (name === ".all") return '".all" is reserved for shared role settings.';
   if (name === DEFAULT_MODE) return '"default" is reserved for the current OMP setup.';
   if (name.length > 64 || !/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
     return "Use 1–64 lowercase letters, digits, hyphens, or underscores; start with a letter or digit.";
@@ -71,6 +73,18 @@ export function readMode(agentDir: string, name: string): ModeDefinition | undef
   if (name === DEFAULT_MODE) return undefined;
   const nameError = validateModeName(name);
   if (nameError) throw new Error(nameError);
+  const role = readLayer(agentDir, name);
+  if (!role) return undefined;
+  const shared = readLayer(agentDir, ".all");
+  if (!shared) return role;
+  if (shared.instructions) role.instructions = [role.instructions, shared.instructions].filter(Boolean).join("\n\n");
+  role.model ??= shared.model;
+  role.mcpServers = { ...shared.mcpServers, ...role.mcpServers };
+  if (shared.skillsDirectory) role.sharedSkillsDirectory = shared.skillsDirectory;
+  return role;
+}
+
+function readLayer(agentDir: string, name: string): ModeDefinition | undefined {
   const directory = modeDirectory(agentDir, name);
   if (!fs.existsSync(directory) || !fs.statSync(directory).isDirectory()) return undefined;
 

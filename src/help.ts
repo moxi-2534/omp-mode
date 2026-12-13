@@ -17,13 +17,15 @@ The model-callable omp_mode tool supports list, current, switch, create and help
 
 ## Role files
 
+Reserved .all/ shares files across custom roles only. Instructions and skills follow the role's; role models and same-name MCP servers take priority.
+
 ~/.omp/agent/modes/<name>/
   AGENTS.md                 Replaces global AGENTS.md; project instructions stay active
   default-models            One OMP model selector, such as provider/model or @slow
   .mcp.json                 Standard JSON with an mcpServers object
   skills/<skill>/SKILL.md   OMP skill files
 
-All files except AGENTS.md are optional. Skill directories use OMP's standard one-level skills layout. A missing default-models file keeps the current model when entering the mode.
+All files except AGENTS.md are optional. Skill directories use OMP's standard one-level skills layout. Model priority: --model, role default-models, .all/default-models, current OMP model.
 
 Named modes keep project skills and add their own skills/ directory. Global skills return when you switch to default.
 

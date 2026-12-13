@@ -26,19 +26,25 @@ test("OMP keeps project instructions and skills alongside the selected role with
   mkdirSync(duplicate);
   writeFileSync(path.join(duplicate, "SKILL.md"), skill("project-marker").replace("use project-marker", "USER_COPY_MARKER").replace("Use project-marker", "USER_COPY_MARKER"));
   createMode(agent, "no-value", { instructions: "EMPTY_ROLE_MARKER" });
+  const shared = path.join(agent, "modes", ".all");
+  mkdirSync(path.join(shared, "skills", "shared-marker"), { recursive: true });
+  writeFileSync(path.join(shared, "skills", "shared-marker", "SKILL.md"), skill("shared-marker"));
+  writeFileSync(path.join(shared, "AGENTS.md"), "SHARED_INSTRUCTIONS");
+  writeFileSync(path.join(shared, "default-models"), "localtest/shared");
   createMode(agent, "reviewer", {
     instructions: "REVIEW_ROLE_MARKER",
+    model: "localtest/role",
     skills: [{ name: "review-marker", content: skill("review-marker") }],
   });
   writeFileSync(path.join(agent, "models.yml"), JSON.stringify({ providers: { localtest: {
     api: "openai-completions", baseUrl: "http://127.0.0.1:1/v1", apiKey: "local-test-only",
-    models: [{ id: "test", name: "Test", contextWindow: 128000, maxTokens: 4096 }],
+    models: ["test", "shared", "role"].map(id => ({ id, name: id, contextWindow: 128000, maxTokens: 4096 })),
   } } }));
   const probe = path.join(home, "probe.ts");
   writeFileSync(probe, `import { writeFileSync } from 'node:fs';
     export default function (pi) {
       pi.on('before_provider_request', ({ payload }, ctx) => {
-        writeFileSync(process.env.PROBE_OUTPUT, JSON.stringify({ messages: payload.messages, skills: ctx.skills.map(s => s.name) }));
+        writeFileSync(process.env.PROBE_OUTPUT, JSON.stringify({ model: payload.model, messages: payload.messages, skills: ctx.skills.map(s => s.name) }));
         process.exit(0);
       });
     }`);
@@ -53,7 +59,8 @@ test("OMP keeps project instructions and skills alongside the selected role with
     });
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
-    const { messages, skills } = JSON.parse(readFileSync(output, "utf8"));
+    const { messages, skills, model } = JSON.parse(readFileSync(output, "utf8"));
+    assert.equal(model, "test", mode);
     const prompt = JSON.stringify(messages);
     assert.equal(prompt.includes("EMPTY_ROLE_MARKER"), mode === "no-value", mode);
     assert.equal(prompt.includes("REVIEW_ROLE_MARKER"), mode === "reviewer", mode);
@@ -64,7 +71,10 @@ test("OMP keeps project instructions and skills alongside the selected role with
     assert.ok(prompt.includes("Use project-marker for testing"), mode);
     if (mode !== "default") {
       assert.ok(!prompt.includes("USER_COPY_MARKER"), mode);
-      assert.deepEqual(skills, mode === "reviewer" ? ["project-marker", "review-marker"] : ["project-marker"]);
+      assert.ok(prompt.indexOf("SHARED_INSTRUCTIONS") > prompt.indexOf("ROLE_MARKER"), mode);
+      assert.deepEqual(skills.sort(), mode === "reviewer" ? ["project-marker", "review-marker", "shared-marker"] : ["project-marker", "shared-marker"]);
+    } else {
+      assert.doesNotMatch(prompt, /SHARED_INSTRUCTIONS|shared-marker/);
     }
   }
 });

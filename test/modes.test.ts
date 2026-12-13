@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, existsSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +10,23 @@ function tempDirectory(): string {
   return mkdtempSync(path.join(tmpdir(), "omp-mode-test-"));
 }
 
+test(".all supplements only selectable roles and respects explicit values", (t) => {
+  const dir = tempDirectory();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = { instructions: "shared", model: "base", mcpJson: JSON.stringify({ mcpServers: { a: { command: "a" }, b: { command: "b" } } }) };
+  assert.throws(() => createMode(dir, ".all", input), /reserved/);
+  createMode(dir, "shared", input);
+  renameSync(path.join(dir, "modes", "shared"), path.join(dir, "modes", ".all"));
+  assert.throws(() => readMode(dir, ".all"), /reserved/);
+  assert.deepEqual(listModes(dir), []);
+  assert.equal(readMode(dir, "missing"), undefined);
+  createMode(dir, "plain", { instructions: "plain" });
+  assert.equal(readMode(dir, "plain")?.model, "base");
+  createMode(dir, "custom", { instructions: "custom", model: "own", mcpJson: JSON.stringify({ mcpServers: { a: { command: "own" } } }) });
+  const role = readMode(dir, "custom");
+  assert.equal(role?.model, "own");
+  assert.deepEqual(role?.mcpServers, { a: { command: "own" }, b: { command: "b" } });
+});
 test("fresh listing is read-only and exposes the virtual default only", () => {
   const agentDir = path.join(tempDirectory(), "agent");
   assert.deepEqual(listModes(agentDir), []);

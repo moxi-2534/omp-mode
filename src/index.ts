@@ -112,6 +112,8 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
   const activation = new ModeActivation({
     agentDir,
     get cwd() { return currentCwd; },
+    explicitModel: process.argv.slice(2, process.argv.indexOf("--") === -1 ? undefined : process.argv.indexOf("--"))
+      .some(arg => arg === "--model" || arg.startsWith("--model=")),
     currentModel: () => activeContext?.models.current(),
     resolveModel: (selector) => activeContext?.models.resolve(selector),
     setModel: (model) => pi.setModel(model),
@@ -122,6 +124,7 @@ export default function ompModeExtension(pi: ExtensionAPI): void {
         const project = settings.getProjectSettings().skills as { customDirectories?: string[] } | undefined;
         const customDirectories = [...(project?.customDirectories ?? [])];
         if (mode.skillsDirectory) customDirectories.push(mode.skillsDirectory);
+        if (mode.sharedSkillsDirectory) customDirectories.push(mode.sharedSkillsDirectory);
         overrides.set("skills.customDirectories", customDirectories);
         overrides.set("skills.enablePiUser", false);
         overrides.set("skills.enableAgentsUser", false);

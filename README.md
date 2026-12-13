@@ -26,7 +26,7 @@ Starting from a local checkout? Run `omp install .` in the repository instead.
 
    > Review the current diff. Report bugs in order of severity, with a file, line and failing example for each. Don’t edit files.
 
-2. Leave the model blank to keep your current model, or enter a selector like `@slow`. Confirm the files.
+2. Leave the model blank to inherit it, or enter a selector like `@slow`. Confirm the files.
 3. Type `/mode switch rev`, press **Tab**, then **Enter**. Look for `Mode: reviewer` in the HUD.
 
 **Keep the role** with `/mode switch reviewer`, which saves the selection in `modes/.current`. **Use it once** from your shell without changing that selection:
@@ -45,6 +45,8 @@ Watch OMP install the extension, draft separate instructions and skills for a re
 
 ## Role files
 
+Create `~/.omp/agent/modes/.all/` for settings shared by custom roles only. It cannot be selected. OMP appends its instructions and skills after the role's, merges MCP servers by name (role wins), and uses its model only when the role specifies none. `default` ignores it.
+
 Each role lives under `~/.omp/agent/modes/`. If you use a profile or set `PI_CODING_AGENT_DIR`, look under that agent directory instead.
 
 ```text
@@ -58,7 +60,7 @@ reviewer/
 | File | In a named role | Back in `default` |
 | --- | --- | --- |
 | `AGENTS.md` | Replaces global instructions. If absent, no global instructions load. | Global instructions return. |
-| `default-models` | Selects one model (`provider/model` or `@slow`). Omit to keep the current model. | Restores the model from session start. |
+| `default-models` | Priority: `--model` (including Multica), role, `.all`, current OMP model. | Restores the model from session start. |
 | `skills/` | Adds role skills to project skills. Global skills stay out. | Normal skill discovery resumes. |
 | `.mcp.json` | Merges role servers into the project configuration. | Removes only unchanged entries managed by omp-mode. |
 
