@@ -1,0 +1,49 @@
+{
+  "name": "@moxi-2534/omp-mode",
+  "version": "1.0.0",
+  "description": "Oh My Pi mode manager: per-mode model, instructions, skills and project MCP servers",
+  "license": "MIT",
+  "author": "moxi-2534",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moxi-2534/omp-mode.git"
+  },
+  "keywords": [
+    "omp-extension",
+    "omp",
+    "mode",
+    "role"
+  ],
+  "type": "module",
+  "main": "src/index.ts",
+  "files": [
+    "src",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "omp": {
+    "extensions": [
+      "src/index.ts"
+    ]
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "check": "npm run lint && npm run typecheck && npm run test"
+  },
+  "peerDependencies": {
+    "@oh-my-pi/pi-coding-agent": ">=19.1.1"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-ai": "19.6.0",
+    "@oh-my-pi/pi-coding-agent": "19.6.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

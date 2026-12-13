@@ -1,0 +1,148 @@
+import type { Model } from "@oh-my-pi/pi-ai";
+import { applyProjectMcpChange, managedServerName } from "./project-mcp.js";
+import { DEFAULT_MODE, readCurrentMode, readMode, writeCurrentMode, type ModeDefinition } from "./modes.js";
+
+export interface ModeActivationHost {
+  agentDir: string;
+  cwd: string;
+  currentModel(): Model | undefined;
+  resolveModel(selector: string): Model | undefined;
+  setModel(model: Model): Promise<boolean>;
+  setSkillsDirectory(directory: string | undefined): Promise<void>;
+  validateMcp(mode: string, servers: Record<string, Record<string, unknown>>): void;
+  refreshMcp(requiredServers: readonly string[]): Promise<void>;
+  emitModeReady(getters: ModeGetters): void;
+  emitModeChanged(mode: string, previous: string, getters: ModeGetters): void;
+}
+
+export interface ModeGetters {
+  getCurrentMode(): string;
+  getModeConfig(name: string): ModeDefinition | undefined;
+  isActiveMode(): boolean;
+  isActiveForMode(name: string): boolean;
+}
+
+export class ModeActivation {
+  #current = DEFAULT_MODE;
+  #baselineModel: Model | undefined;
+  #initialized = false;
+
+  constructor(private readonly host: ModeActivationHost) {}
+
+  get current(): string {
+    return this.#current;
+  }
+
+  async start(): Promise<void> {
+    this.#baselineModel = this.host.currentModel();
+    const saved = readCurrentMode(this.host.agentDir);
+    this.#initialized = true;
+    try {
+      await this.#switch(saved, false);
+    } catch (error) {
+      this.#current = DEFAULT_MODE;
+      this.host.emitModeReady(this.#getters());
+      throw error;
+    }
+    this.host.emitModeReady(this.#getters());
+  }
+
+  async switchTo(name: string): Promise<void> {
+    if (!this.#initialized) throw new Error("Mode session has not started.");
+    await this.#switch(name, true);
+  }
+
+  appendPrompt(systemPrompt: string[]): string[] {
+    if (this.#current === DEFAULT_MODE) return systemPrompt;
+    const mode = readMode(this.host.agentDir, this.#current);
+    return mode?.instructions ? [...systemPrompt, `# Mode: ${mode.name}\n\n${mode.instructions}`] : systemPrompt;
+  }
+
+  #getters(): ModeGetters {
+    return {
+      getCurrentMode: () => this.#current,
+      getModeConfig: (name) => name === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, name),
+      isActiveMode: () => this.#current !== DEFAULT_MODE,
+      isActiveForMode: (name) => this.#current === name,
+    };
+  }
+
+  async #switch(name: string, persist: boolean): Promise<void> {
+    if (name !== DEFAULT_MODE && !readMode(this.host.agentDir, name)) {
+      throw new Error(`Mode "${name}" does not exist. Create it with /mode create <name>.`);
+    }
+    if (name === this.#current) return;
+
+    const target = name === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, name);
+    if (name !== DEFAULT_MODE && !target) throw new Error(`Mode "${name}" does not exist.`);
+    const previousName = this.#current;
+    const previous = previousName === DEFAULT_MODE ? undefined : readMode(this.host.agentDir, previousName);
+    const previousModel = this.host.currentModel();
+    const nextModel = name === DEFAULT_MODE
+      ? (previousName === DEFAULT_MODE ? undefined : this.#baselineModel)
+      : target?.model ? this.host.resolveModel(target.model) : undefined;
+
+    if (name !== DEFAULT_MODE && target?.model && !nextModel) {
+      throw new Error(`Model selector "${target.model}" in mode "${name}" is unavailable.`);
+    }
+    this.host.validateMcp(name, target?.mcpServers ?? {});
+
+    let modelChanged = false;
+    let skillChanged = false;
+    let mcpRollback: (() => void) | undefined;
+    try {
+      if (nextModel && nextModel !== previousModel) {
+        if (!await this.host.setModel(nextModel)) throw new Error(`OMP could not select model "${nextModel.provider}/${nextModel.id}".`);
+        modelChanged = true;
+      }
+      const nextSkills = target?.skillsDirectory;
+      if (nextSkills !== previous?.skillsDirectory) {
+        await this.host.setSkillsDirectory(nextSkills);
+        skillChanged = true;
+      }
+
+      const mcpChange = applyProjectMcpChange({
+        agentDir: this.host.agentDir,
+        cwd: this.host.cwd,
+        mode: name,
+        servers: target?.mcpServers ?? {},
+      });
+      if (mcpChange.changed) {
+        mcpRollback = mcpChange.rollback;
+        await this.host.refreshMcp(Object.keys(target?.mcpServers ?? {}).map((server) => managedServerName(name, server)));
+      }
+
+      if (persist) writeCurrentMode(this.host.agentDir, name);
+      this.#current = name;
+    } catch (error) {
+      const rollbackErrors: unknown[] = [];
+      if (mcpRollback) {
+        try {
+          mcpRollback();
+          await this.host.refreshMcp(Object.keys(previous?.mcpServers ?? {}).map((server) => managedServerName(previousName, server)));
+        } catch (rollbackError) {
+          rollbackErrors.push(rollbackError);
+        }
+      }
+      if (skillChanged) {
+        try {
+          await this.host.setSkillsDirectory(previous?.skillsDirectory);
+        } catch (rollbackError) {
+          rollbackErrors.push(rollbackError);
+        }
+      }
+      if (modelChanged && previousModel) {
+        try {
+          if (!await this.host.setModel(previousModel)) rollbackErrors.push("OMP could not restore the previous model.");
+        } catch (rollbackError) {
+          rollbackErrors.push(rollbackError);
+        }
+      }
+      if (rollbackErrors.length > 0) {
+        throw new AggregateError([error, ...rollbackErrors], "Mode switch failed and rollback was incomplete.", { cause: error });
+      }
+      throw error;
+    }
+    if (persist) this.host.emitModeChanged(name, previousName, this.#getters());
+  }
+}
