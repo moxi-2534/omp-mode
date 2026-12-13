@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp;
-  <a href="#quick-start">Quick start</a> · <a href="#role-files">Role files</a> · <a href="#commands">Commands</a>
+  <a href="#quick-start">Quick start</a> · <a href="#terminal-demo">Terminal demo</a> · <a href="#role-files">Role files</a> · <a href="#commands">Commands</a>
 </p>
 
 ## Quick start
@@ -36,6 +36,12 @@ omp --agentmode reviewer
 ```
 
 Run `/mode switch default` to return to your usual setup. The virtual `default` works immediately. The extension creates no preset roles or files on first launch.
+
+## Terminal demo
+
+Watch OMP install the extension, draft separate instructions and skills for a reviewer and a writer, then switch between them. The robots illustrate the active role in this 39-second animation only.
+
+![Terminal walkthrough: approve both roles, then use /mode switch to move from reviewer with diff-check to writer with release-notes and back to default](assets/walkthrough.gif)
 
 ## Role files
 

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b> &nbsp; / &nbsp;
-  <a href="#快速上手">快速上手</a> · <a href="#角色文件">角色文件</a> · <a href="#命令速查">命令速查</a>
+  <a href="#快速上手">快速上手</a> · <a href="#终端演示">终端演示</a> · <a href="#角色文件">角色文件</a> · <a href="#命令速查">命令速查</a>
 </p>
 
 ## 快速上手
@@ -37,6 +37,11 @@ omp --agentmode reviewer
 
 输入 `/mode switch default` 即可恢复原有配置。`default` 代表你现有的 OMP 环境，首次启动不会创建预设角色或配置文件。
 
+## 终端演示
+
+这段 39 秒的动画从安装开始，演示如何让 Agent 分别为审查员和写作者编写指令与技能，确认后再切换角色。右侧的机器人只在动画里标记当前角色。
+
+![确认创建两个角色后，用 /mode switch 从带有 diff-check 技能的 reviewer 切到带有 release-notes 技能的 writer，最后切回 default](assets/walkthrough.zh-CN.gif)
 ## 角色文件
 
 角色默认放在 `~/.omp/agent/modes/`。使用配置档或设置了 `PI_CODING_AGENT_DIR` 时，以当前 agent 目录为准。
