@@ -52,6 +52,25 @@ test("default startup is virtual and prompt composition preserves OMP blocks", a
   rmSync(root, { recursive: true, force: true });
 });
 
+test("OMP_MODE starts the session in that mode without persisting it", async () => {
+  const { root, agentDir, cwd } = fixture();
+  createMode(agentDir, "reviewer", { instructions: "Review changes for correctness.", model: "mock/reviewer" });
+  const saved = process.env.OMP_MODE;
+  process.env.OMP_MODE = "reviewer";
+  const state = fakeHost(agentDir, cwd);
+  const activation = new ModeActivation(state.host);
+  try {
+    await activation.start();
+  } finally {
+    if (saved === undefined) delete process.env.OMP_MODE;
+    else process.env.OMP_MODE = saved;
+  }
+  assert.equal(activation.current, "reviewer");
+  assert.equal(state.model.id, "reviewer");
+  assert.equal(existsSync(path.join(agentDir, "modes", ".current")), false);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test("switch applies mode model, skills, prompt, and MCP; default restores session baseline", async () => {
   const { root, agentDir, cwd } = fixture();
   createMode(agentDir, "reviewer", {

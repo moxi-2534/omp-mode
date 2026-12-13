@@ -52,6 +52,12 @@ omp_mode current
 omp_mode switch reviewer
 ```
 
+Start a single run in a mode without changing the saved selection:
+
+```sh
+OMP_MODE=reviewer omp
+```
+
 ## Ask OMP to create a role
 
 Tell OMP what you need, for example:

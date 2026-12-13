@@ -35,10 +35,11 @@ export class ModeActivation {
 
   async start(): Promise<void> {
     this.#baselineModel = this.host.currentModel();
-    const saved = readCurrentMode(this.host.agentDir);
+    const requested = process.env.OMP_MODE?.trim();
+    const target = requested || readCurrentMode(this.host.agentDir);
     this.#initialized = true;
     try {
-      await this.#switch(saved, false);
+      await this.#switch(target, false);
     } catch (error) {
       this.#current = DEFAULT_MODE;
       this.host.emitModeReady(this.#getters());

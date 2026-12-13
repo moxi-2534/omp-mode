@@ -10,6 +10,7 @@ A mode adds role instructions, one default model, skills, and project MCP server
 - /mode create <name> — interactively create a mode
 - /mode help — show this guide
 - omp_mode --help — show the schema-derived Bash tool command help
+- OMP_MODE=<name> omp — start this run in a mode without changing the saved selection
 
 The model-callable omp_mode tool supports list, current, switch, create and help actions. OMP mounts it as a Bash command when tools.commands is enabled and Bash is active.
 

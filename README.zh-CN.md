@@ -63,6 +63,12 @@ omp_mode current
 omp_mode switch reviewer
 ```
 
+只让这一次启动进入某个模式，且不改变已保存的选择：
+
+```sh
+OMP_MODE=reviewer omp
+```
+
 ## 让 OMP 创建角色
 
 可以这样描述需求：
