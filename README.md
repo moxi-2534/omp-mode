@@ -1,97 +1,115 @@
-# @moxi-2534/omp-mode
+<p align="center">
+  <img src="assets/omp-mode.gif" width="100%" alt="omp-mode: a pixel robot picks up a magnifier for /mode switch reviewer and puts it down for /mode switch default">
+</p>
 
-English | [简体中文](README.zh-CN.md)
+<p align="center"><strong>Switch roles in Oh My Pi without losing your project’s rules or skills.</strong></p>
 
-An OMP extension for switching role modes while keeping OMP's existing tools, policies, project instructions, and global configuration intact.
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp;
+  <a href="#quick-start">Quick start</a> · <a href="#role-files">Role files</a> · <a href="#commands">Commands</a>
+</p>
 
-## Install
+## Quick start
+
+Install with [Oh My Pi](https://github.com/can1357/oh-my-pi) **19.1.1 or later**, then open a new session:
 
 ```sh
-omp install @moxi-2534/omp-mode
+omp install git:github.com/moxi-2534/omp-mode
+omp
 ```
 
-The extension targets OMP 19.1.1 or later. It installs the `/mode` command and a discoverable `omp_mode` tool. When `tools.commands` is enabled and Bash is active, call the tool from Bash as `omp_mode <action> ...`.
+Starting from a local checkout? Run `omp install .` in the repository instead.
 
-## Modes
+### Try a code reviewer
 
-The virtual `default` mode is the current OMP setup. It is available immediately and does not create a mode directory, preset roles, or configuration files. Returning to `default` restores the model captured at session start and removes only MCP entries owned by this extension.
+1. Run `/mode create reviewer`. In the editor, give the role a job:
 
-Create modes when needed. Each mode directory is under the active OMP agent directory (normally `~/.omp/agent/modes/`; profiles and `PI_CODING_AGENT_DIR` use their active agent directory):
+   > Review the current diff. Report bugs in order of severity, with a file, line and failing example for each. Don’t edit files.
 
-```text
-modes/
-├── .current
-└── reviewer/
-    ├── AGENTS.md
-    ├── default-models
-    ├── .mcp.json
-    └── skills/
-        └── code-review/
-            └── SKILL.md
-```
+2. Leave the model blank to keep your current model, or enter a selector like `@slow`. Confirm the files.
+3. Type `/mode switch rev`, press **Tab**, then **Enter**. Look for `Mode: reviewer` in the HUD.
 
-`AGENTS.md`, `default-models`, `.mcp.json`, and `skills/` are optional. Role instructions replace the global `AGENTS.md` while preserving project instructions. A missing role file means no global instructions until you switch back to `default`. `default-models` contains one model selector, such as `anthropic/claude-sonnet-4-6` or `@slow`; if omitted, entering the mode keeps the currently selected model. Skills use OMP's `skills/<name>/SKILL.md` layout.
-
-## Commands
-
-```text
-/mode                 Show the current mode and available modes
-/mode list            List modes
-/mode switch reviewer Switch modes with name completion
-/mode switch default  Restore the session's default model and OMP resources
-/mode create reviewer Create a mode interactively
-/mode help            Show the usage guide
-```
-
-The Bash tool command accepts `list`, `current`, `switch`, `create`, and `help` actions. OMP derives its `--help` usage from the tool schema:
-
-```text
-omp_mode --help
-omp_mode list
-omp_mode current
-omp_mode switch reviewer
-```
-
-Start a single run in a mode without changing the saved selection:
+**Keep the role** with `/mode switch reviewer`, which saves the selection in `modes/.current`. **Use it once** from your shell without changing that selection:
 
 ```sh
 omp --agentmode reviewer
 ```
 
-`--agentmode` overrides `modes/.current` for one run. The HUD shows the active mode. Named modes inherit project skills (including `.omp/skills/`) and add their own skills without automatically loading global skills. Use `/mode switch default` to restore normal discovery.
+Run `/mode switch default` to return to your usual setup. The virtual `default` works immediately. The extension creates no preset roles or files on first launch.
 
-With OMP installed, `npm run test:host` checks the first provider payload in a temporary profile without a live model.
+## Role files
 
-## Ask OMP to create a role
+Each role lives under `~/.omp/agent/modes/`. If you use a profile or set `PI_CODING_AGENT_DIR`, look under that agent directory instead.
 
-Tell OMP what you need, for example:
+```text
+reviewer/
+├── AGENTS.md
+├── default-models
+├── skills/code-review/SKILL.md
+└── .mcp.json
+```
 
-> Help me design a reviewer mode. Use the code-review skill and my `@slow` model. Propose the AGENTS.md, model, skills, and MCP files first.
+| File | In a named role | Back in `default` |
+| --- | --- | --- |
+| `AGENTS.md` | Replaces global instructions. If absent, no global instructions load. | Global instructions return. |
+| `default-models` | Selects one model (`provider/model` or `@slow`). Omit to keep the current model. | Restores the model from session start. |
+| `skills/` | Adds role skills to project skills. Global skills stay out. | Normal skill discovery resumes. |
+| `.mcp.json` | Merges role servers into the project configuration. | Removes only unchanged entries managed by omp-mode. |
 
-OMP must ask for missing requirements, show the complete proposed files, and wait for your explicit confirmation before calling `omp_mode create`. Saying “create a role” is not confirmation of the generated contents. After your confirmation, the create tool opens a final confirmation dialog; declining it writes nothing. Creation also fails closed in non-interactive sessions without a confirmation UI. Existing modes are never overwritten by create.
+Project `AGENTS.md`, repository skills such as `.omp/skills/`, existing tools and OMP policies remain in effect. A role changes instructions, not permissions.
 
-The tool accepts the role instructions, optional model selector, optional `.mcp.json` text, and skill names with `SKILL.md` contents. To revise a mode later, ask OMP to propose the changes and confirm before editing the files.
+## Commands
 
-## Mode MCP configuration
+| Inside OMP | Action |
+| --- | --- |
+| `/mode` | Show the active role and available roles. |
+| `/mode list` | List roles. |
+| `/mode create <name>` | Create a role interactively. |
+| `/mode switch <name>` | Switch and save the selection. Supports name completion. |
+| `/mode help` | Open the built-in guide. |
 
-A mode's `.mcp.json` uses OMP's standard format:
+### Let OMP write the files
+
+> Design a reviewer role using my `@slow` model. Include a code-review skill. Show me the complete files before creating anything.
+
+OMP must ask for missing details and get your approval of the full proposal before calling `omp_mode create`. The tool then asks for final confirmation. Declining or running without a confirmation UI writes nothing. Creation never overwrites an existing role. Ask to review later edits before applying them, too.
+
+<details>
+<summary><strong>Using the omp_mode tool from Bash</strong></summary>
+
+With Bash active and `tools.commands` enabled, OMP exposes the model-callable tool as a Bash command. Run `omp_mode --help` for the schema or `omp_mode help` for the guide.
+
+```sh
+omp_mode list
+omp_mode current
+omp_mode switch reviewer
+```
+
+The `create` action accepts instructions, an optional model selector, MCP JSON and skill names with their `SKILL.md` contents.
+
+</details>
+
+<details>
+<summary><strong>Configuring project MCP servers</strong></summary>
+
+Use OMP’s standard format in `reviewer/.mcp.json`. Replace the example URL with your server endpoint.
 
 ```json
 {
   "mcpServers": {
-    "github": {
-      "type": "http",
-      "url": "https://example.invalid/mcp"
-    }
+    "github": { "type": "http", "url": "https://example.invalid/mcp" }
   }
 }
 ```
 
-Switching modes merges those servers into the current project's root `.mcp.json` under names like `omp-mode.reviewer.github`, then reloads MCP in the active OMP process. Existing project servers and unrelated JSON fields are preserved. On return to `default`, only the extension's unchanged managed entries are removed. If a managed entry was edited outside the extension, the switch stops and leaves that edit intact.
+Switching to `reviewer` adds `omp-mode.reviewer.github` to the project root’s `.mcp.json` and reloads MCP. Existing servers and unrelated fields stay intact. If you edit a managed entry externally, switching stops rather than overwriting your change.
 
-This is project-level state: sessions sharing OMP's active MCP manager can see the same MCP changes. OMP's `mcp.allowedServers` and `mcp.enableProjectConfig` settings still apply. If an allowed-server list is configured, include the generated name (for example `omp-mode.reviewer.github`). Remote MCP servers requiring interactive OAuth must be authorized with OMP's `/mcp add` or `/mcp reauth` flow first.
+**Project-wide effect:** sessions sharing the active MCP manager can see changes, even when you start with `--agentmode`. OMP still enforces `mcp.enableProjectConfig` and `mcp.allowedServers`. Add the generated name to any allowlist. For interactive OAuth, authorize first with `/mcp add` or `/mcp reauth`.
 
-## Development
+</details>
+
+<details>
+<summary><strong>Development and verification</strong></summary>
 
 ```sh
 npm ci
@@ -99,4 +117,10 @@ npm run check
 npm pack --dry-run
 ```
 
-The check runs ESLint, TypeScript type checking, and focused behavior tests. The publish workflow runs the same checks for pushes and pull requests and gates tag publication on their success.
+`check` runs ESLint, TypeScript and behavior tests. With OMP installed, `npm run test:host` inspects the first model request in a temporary profile without contacting a live model.
+
+</details>
+
+---
+
+[MIT License](LICENSE) · [CI](https://github.com/moxi-2534/omp-mode/actions/workflows/publish.yml) · [Report an issue](https://github.com/moxi-2534/omp-mode/issues)

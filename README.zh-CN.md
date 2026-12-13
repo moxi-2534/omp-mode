@@ -1,108 +1,115 @@
-# @moxi-2534/omp-mode
+<p align="center">
+  <img src="assets/omp-mode.gif" width="100%" alt="omp-mode：输入 /mode switch reviewer，像素机器人举起放大镜；切回 default 后放下放大镜">
+</p>
 
-[English](README.md) | 简体中文
+<p align="center"><strong>在 Oh My Pi 里切换角色，保留仓库的规则和技能。</strong></p>
 
-一个用于 OMP 的模式与角色管理扩展。它在保留 OMP 现有工具、策略、项目指令和全局配置的基础上，按需切换模型、角色指令、技能和项目级 MCP 服务。
+<p align="center">
+  <a href="README.md">English</a> · <b>简体中文</b> &nbsp; / &nbsp;
+  <a href="#快速上手">快速上手</a> · <a href="#角色文件">角色文件</a> · <a href="#命令速查">命令速查</a>
+</p>
 
-## 安装
+## 快速上手
+
+使用 [Oh My Pi](https://github.com/can1357/oh-my-pi) **19.1.1 或更高版本**安装扩展，然后打开新会话：
 
 ```sh
-omp install @moxi-2534/omp-mode
+omp install git:github.com/moxi-2534/omp-mode
+omp
 ```
 
-也可以在仓库目录中安装本地版本：
+已经克隆了仓库？也可以在仓库根目录执行 `omp install .` 安装本地版本。
 
-```sh
-omp install .
-```
+### 创建一个代码审查角色
 
-扩展要求 OMP 19.1.1 或更高版本。安装后提供 `/mode` 命令和 `omp_mode` 工具。当 `tools.commands` 已启用且 Bash 可用时，可在 Bash 中调用 `omp_mode <action> ...`。
+1. 输入 `/mode create reviewer`，在编辑器里写下审查要求：
 
-## 模式
+   > 审查当前改动，按严重程度列出缺陷。每项给出文件、行号和能触发问题的例子。不要修改文件。
 
-虚拟模式 `default` 代表当前 OMP 配置。它立即可用，不会创建模式目录、预设角色或配置文件。切回 `default` 时会恢复会话开始时记录的模型，并且只移除此扩展管理的 MCP 条目。
+2. 模型留空即可沿用当前模型，也可以填 `@slow` 等模型选择器。检查并确认要创建的文件。
+3. 输入 `/mode switch rev`，按 **Tab** 补全，再按 **Enter**。底部状态栏会显示 `Mode: reviewer`。
 
-需要不同角色时再创建模式。模式目录位于当前 OMP agent 目录下，通常是 `~/.omp/agent/modes/`；使用配置档或 `PI_CODING_AGENT_DIR` 时，以当前 agent 目录为准：
-
-```text
-modes/
-├── .current
-└── reviewer/
-    ├── AGENTS.md
-    ├── default-models
-    ├── .mcp.json
-    └── skills/
-        └── code-review/
-            └── SKILL.md
-```
-
-`AGENTS.md`、`default-models`、`.mcp.json` 和 `skills/` 都是可选项：
-
-- 角色的 `AGENTS.md` 替换全局 `AGENTS.md`，保留仓库指令。角色缺少该文件时不加载全局指令；切回 `default` 恢复。
-- `default-models` 写一个 OMP 模型选择器，例如 `anthropic/claude-sonnet-4-6` 或 `@slow`。省略时，进入模式会沿用当前模型。
-- 技能采用 OMP 的 `skills/<name>/SKILL.md` 目录结构。
-- 模式选择会保存在 `modes/.current` 中。
-
-## 命令
-
-```text
-/mode                 显示当前模式和可用模式
-/mode list            列出模式
-/mode switch reviewer 切换模式，支持角色名补全
-/mode switch default  恢复会话默认模型和 OMP 资源
-/mode create reviewer 交互式创建模式
-/mode help            显示使用说明
-```
-
-Bash 工具命令提供 `list`、`current`、`switch`、`create` 和 `help` 操作。OMP 会根据工具 schema 生成 `--help`：
-
-```text
-omp_mode --help
-omp_mode list
-omp_mode current
-omp_mode switch reviewer
-```
-
-只让这一次启动进入某个模式，且不改变已保存的选择：
+**以后也用这个角色**：`/mode switch reviewer` 会把选择保存到 `modes/.current`。**只用这一次**：从终端指定启动角色，不改保存的选择：
 
 ```sh
 omp --agentmode reviewer
 ```
 
-`--agentmode` 仅在本次启动时覆盖 `modes/.current`。HUD 显示当前角色。自定义角色继承仓库技能（包括 `.omp/skills/`），叠加角色自身的技能，不自动加载全局技能。用 `/mode switch default` 恢复常规发现。
+输入 `/mode switch default` 即可恢复原有配置。`default` 代表你现有的 OMP 环境，首次启动不会创建预设角色或配置文件。
 
-安装 OMP 后可运行 `npm run test:host`，在临时配置下检查首次模型请求内容，无需连接真实模型。
+## 角色文件
 
-## 让 OMP 创建角色
+角色默认放在 `~/.omp/agent/modes/`。使用配置档或设置了 `PI_CODING_AGENT_DIR` 时，以当前 agent 目录为准。
 
-可以这样描述需求：
+```text
+reviewer/
+├── AGENTS.md
+├── default-models
+├── skills/code-review/SKILL.md
+└── .mcp.json
+```
 
-> 帮我设计一个 reviewer 模式，使用 code-review 技能和 `@slow` 模型。先提出完整的 AGENTS.md、模型、技能和 MCP 文件方案。
+| 文件 | 切到自定义角色 | 切回 `default` |
+| --- | --- | --- |
+| `AGENTS.md` | 替换全局指令。缺少该文件时也不加载全局指令。 | 恢复全局指令。 |
+| `default-models` | 指定一个模型，如 `provider/model` 或 `@slow`。省略则沿用当前模型。 | 恢复会话开始时的模型。 |
+| `skills/` | 加载仓库技能和角色技能，排除全局技能。 | 恢复常规技能发现。 |
+| `.mcp.json` | 把角色的 MCP 服务合并到项目配置。 | 只移除由扩展管理且未经外部修改的条目。 |
 
-创建前，OMP 必须询问缺失的需求，展示所有拟创建文件的完整内容，并等待你明确确认后再调用 `omp_mode create`。仅仅说“创建一个角色”不代表你已确认具体文件内容。确认后，创建工具还会弹出最后一次确认；拒绝后不会写入任何文件。没有交互确认界面的会话会安全地拒绝创建。创建操作不会覆盖已有模式。
+仓库的 `AGENTS.md`、`.omp/skills/` 下的技能、现有工具和 OMP 策略始终生效。角色指令不会改变工具权限。
 
-创建工具接受角色指令、可选模型选择器、可选 `.mcp.json` 内容，以及一个或多个技能名和对应 `SKILL.md` 内容。后续修改模式文件时，也应先让 OMP 提出变更并在确认后执行。
+## 命令速查
 
-## 模式 MCP 配置
+| 在 OMP 中输入 | 作用 |
+| --- | --- |
+| `/mode` | 查看当前角色和所有可用角色。 |
+| `/mode list` | 列出角色。 |
+| `/mode create <name>` | 交互式创建角色。 |
+| `/mode switch <name>` | 切换并保存选择，支持角色名补全。 |
+| `/mode help` | 打开内置使用指南。 |
 
-模式的 `.mcp.json` 使用 OMP 标准格式：
+### 让 OMP 帮你写角色文件
+
+> 帮我设计一个 reviewer 角色，使用我的 `@slow` 模型，配一个代码审查技能。先展示所有文件的完整内容，等我确认后再创建。
+
+OMP 必须先问清缺失的信息，等你明确批准完整方案后才能调用 `omp_mode create`。工具还会弹出最终确认框。拒绝确认或会话没有交互界面时，不会写入文件。创建操作不会覆盖已有角色。后续修改时，也可以要求 OMP 先展示变更再动手。
+
+<details>
+<summary><strong>在 Bash 中使用 omp_mode 工具</strong></summary>
+
+当 Bash 可用且已启用 `tools.commands` 时，OMP 会将模型可调用的工具挂载为 Bash 命令。用 `omp_mode --help` 查看参数，用 `omp_mode help` 查看使用指南。
+
+```sh
+omp_mode list
+omp_mode current
+omp_mode switch reviewer
+```
+
+`create` 接受角色指令、可选的模型选择器、MCP 配置，以及技能名和对应的 `SKILL.md` 内容。
+
+</details>
+
+<details>
+<summary><strong>配置项目 MCP 服务</strong></summary>
+
+在 `reviewer/.mcp.json` 中使用 OMP 标准格式，将示例地址换成你的服务地址：
 
 ```json
 {
   "mcpServers": {
-    "github": {
-      "type": "http",
-      "url": "https://example.invalid/mcp"
-    }
+    "github": { "type": "http", "url": "https://example.invalid/mcp" }
   }
 }
 ```
 
-切换模式时，这些服务会合并到当前项目根目录的 `.mcp.json`，并使用 `omp-mode.reviewer.github` 这样的名称，然后在当前 OMP 进程中立即刷新 MCP。已有项目服务和无关 JSON 字段会保留。切回 `default` 时，只删除扩展记录且内容未被改动的托管条目。如果某个托管条目被外部修改，切换会停止并保留该修改。
+切换到 `reviewer` 后，扩展会在项目根目录的 `.mcp.json` 中加入 `omp-mode.reviewer.github` 并刷新 MCP。已有服务和无关字段会保留。如果你在扩展外修改了托管条目，角色切换会停止，保留你的修改。
 
-这是项目级配置：共享 OMP MCP manager 的会话都可能看到这组 MCP 变更。OMP 的 `mcp.allowedServers` 和 `mcp.enableProjectConfig` 设置仍然生效。若设置了允许列表，请加入生成的服务名，例如 `omp-mode.reviewer.github`。需要交互式 OAuth 的远程 MCP 服务，应先通过 OMP 的 `/mcp add` 或 `/mcp reauth` 完成授权。
+**影响范围是整个项目**：即使用 `--agentmode` 启动，共享 MCP 管理器的会话也可能看到变更。`mcp.enableProjectConfig` 和 `mcp.allowedServers` 仍然生效。如有允许列表，请加入生成的服务名。需要交互式 OAuth 的服务，请先通过 `/mcp add` 或 `/mcp reauth` 授权。
 
-## 开发
+</details>
+
+<details>
+<summary><strong>开发与验证</strong></summary>
 
 ```sh
 npm ci
@@ -110,4 +117,10 @@ npm run check
 npm pack --dry-run
 ```
 
-检查会运行 ESLint、TypeScript 类型检查和针对行为的测试。发布工作流会在 push 和 pull request 时执行相同检查，并要求 tag 发布先通过检查。
+`check` 运行 ESLint、TypeScript 和行为测试。安装 OMP 后，还可运行 `npm run test:host`，在临时配置中检查首次模型请求，无需连接真实模型。
+
+</details>
+
+---
+
+[MIT 许可证](LICENSE) · [持续集成](https://github.com/moxi-2534/omp-mode/actions/workflows/publish.yml) · [反馈问题](https://github.com/moxi-2534/omp-mode/issues)

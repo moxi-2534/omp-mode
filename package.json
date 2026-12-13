@@ -18,6 +18,7 @@
   "main": "src/index.ts",
   "files": [
     "src",
+    "assets/omp-mode.gif",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"
